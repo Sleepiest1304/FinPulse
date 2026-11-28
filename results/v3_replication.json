@@ -1,0 +1,103 @@
+{
+  "h3": {
+    "id": "H3-rep",
+    "family": "confirmatory",
+    "question": "CAR[0,1] after negative events: top minus bottom surprise tercile",
+    "n": 830,
+    "clusters_date": 212,
+    "clusters_ticker": 44,
+    "estimate": 0.0007040452793743688,
+    "ci_lo": -0.002916598780691875,
+    "ci_hi": 0.004324689339440612,
+    "p_cluster": 0.696882951642374,
+    "p_perm": 0.6240375962403759,
+    "note": "top 472, bottom 358",
+    "p_one_sided": 0.348441475821187,
+    "same_sign": true,
+    "p_below": false,
+    "at_least_half": false,
+    "verdict": "not replicated",
+    "original_estimate": 0.02270399745025572,
+    "min_effect": 0.01135199872512786
+  },
+  "exploratory": [
+    {
+      "id": "E1",
+      "family": "exploratory",
+      "question": "CAR[0,1] after negative events: top minus bottom surprise tercile",
+      "n": 798,
+      "clusters_date": 212,
+      "clusters_ticker": 44,
+      "estimate": 4.1232090732214386e-05,
+      "ci_lo": -0.0037600098046844744,
+      "ci_hi": 0.003842473986148903,
+      "p_cluster": 0.9826488066802721,
+      "p_perm": 0.98000199980002,
+      "note": "stock-days that are also original events left out; top 458, bottom 340"
+    },
+    {
+      "id": "E2",
+      "family": "exploratory",
+      "question": "CAR[0,1] after negative events: top minus bottom surprise tercile",
+      "n": 697,
+      "clusters_date": 208,
+      "clusters_ticker": 43,
+      "estimate": 0.00042600075981256015,
+      "ci_lo": -0.002963443584804268,
+      "ci_hi": 0.0038154451044293885,
+      "p_cluster": 0.801009953673718,
+      "p_perm": 0.793020697930207,
+      "note": "only headlines naming exactly one Nifty 50 company; top 402, bottom 295"
+    },
+    {
+      "id": "E3",
+      "family": "exploratory",
+      "question": "CAR[0,1] after negative events: top minus bottom surprise tercile",
+      "n": 959,
+      "clusters_date": 214,
+      "clusters_ticker": 44,
+      "estimate": -0.0017075152275286957,
+      "ci_lo": -0.005034663660492711,
+      "ci_hi": 0.001619633205435319,
+      "p_cluster": 0.3064639407028953,
+      "p_perm": 0.2556744325567443,
+      "note": "earnings-window events kept; top 526, bottom 433"
+    }
+  ],
+  "counts": {
+    "files_in_manifest": 31488,
+    "files_read": 31486,
+    "files_skipped": 2,
+    "files_retried": 14,
+    "gkg_records": 33663209,
+    "indian_outlet_records": 941893,
+    "indian_outlet_records_after_url_dedup": 941893,
+    "ticker_headline_rows": 20928,
+    "distinct_headlines": 18384,
+    "rows_with_entry_day": 20841,
+    "repeats": 1544,
+    "multi_ticker_rows": 1992,
+    "stock_day_events": 5266,
+    "events_with_novel_score": 5223,
+    "negative_events": 1685,
+    "negative_after_earnings_exclusion": 1466,
+    "negative_with_car_0_1_and_tercile": 830,
+    "top_tercile": 472,
+    "bottom_tercile": 358,
+    "tickers": 47,
+    "first_event": "2026-01-01",
+    "last_event": "2026-11-23",
+    "surprise_reference": {
+      "winsor": [
+        -42.4125,
+        43.54499999999987
+      ],
+      "cuts": [
+        -3.6166666666666654,
+        4.136666666666674
+      ],
+      "n_releases": 228
+    },
+    "sufficient": true
+  }
+}

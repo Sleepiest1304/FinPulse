@@ -25,6 +25,7 @@ Note the top row of the live analysis: FinBERT labels a fair-value *cut* as posi
 - **Backtest** (`python -m finpulse backtest`, *Backtest* page): per ticker and pooled, compares the daily mean sentiment score with the forward 1-day and 5-day returns. Reports Pearson and Spearman correlation, a rough t-statistic, hit rate, the always-up baseline and sample size.
 - **Model evaluation** (`python -m finpulse evaluate`, *Model Evaluation* page): compares FinBERT with VADER and a majority-class baseline on Financial PhraseBank (accuracy, macro F1, weighted F1). With `--labelled`, it compares them, plus a zero-shot NLI model, on labelled Indian headlines that none of the models were trained on. `--alternatives` reruns the scoring with borderline labels swapped.
 - **Event study** (`python -m finpulse eventstudy --prices CSV --earnings CSV`): runs the pre-registered v3 tests on abnormal returns, using locally saved price and earnings files. Those files are not in the repo.
+- **H3 replication** (`python -m finpulse gdelt-pull`, then `replicate-h3`): pulls Indian-outlet headlines from GDELT into a cache outside the repo, with a per-file manifest and resume, then reports the sample counts and runs the pre-registered replication test once.
 - **Event-type tagger check** (`python -m finpulse tagger-eval`): compares the rule-based event-type tagger with labelled headlines (accuracy, per-class precision and recall).
 
 ## Architecture
@@ -177,16 +178,81 @@ The question: does negative news mean something different for stocks whose lates
 How to read this:
 
 - **No reversion (H1, H2).** After negative news, days 2–5 show no measurable bounce-back: +0.19 pp, with an interval that comfortably includes zero. H2's slope points the other way from reversion: after negative events, the day 0–1 move tended to *continue* slightly more than on no-news days. That is not significant after the Holm correction.
-- **Fundamentals matter for the reaction (H3).** This is the only result that survives the correction. Negative news about a stock whose last results beat expectations went with a CAR[0,1] of **+1.06 pp** on average (19 events). For a stock whose last results missed, the figure was **−1.21 pp** (16 events), a gap of 2.27 pp. The gap holds when any single ticker is dropped (2.06 to 2.51 pp), and its CAR[2,5] counterpart (H4) points the same way, though H4 doesn't survive the correction.
+- **A fundamentals gap in the first reaction (H3), which did not replicate.** In this sample it is the only result that survives the correction, but a pre-registered replication on a much larger sample found no such gap (see [Replication of H3](#replication-of-h3-gdelt-headlines-pre-registered) below). Negative news about a stock whose last results beat expectations went with a CAR[0,1] of **+1.06 pp** on average (19 events). For a stock whose last results missed, the figure was **−1.21 pp** (16 events), a gap of 2.27 pp. The gap holds when any single ticker is dropped (2.06 to 2.51 pp), and its CAR[2,5] counterpart (H4) points the same way, though H4 doesn't survive the correction.
 - **Exploratory tests** (Benjamini–Hochberg, q = 0.10): most event-type groups had fewer than 15 negative events, so they were reported as untested, as pre-registered. Negative earnings headlines (n = 21) showed nothing measurable. The sentiment score's slope on next-day and days 1–5 returns is close to zero (r = +0.01 and −0.07). The score × surprise interaction (S14) is significant (q = 0.015), but it uses the same data as H3, so it is not independent evidence.
 
-**Treat H3 as a hypothesis to test again, not a finding.** Reasons:
+**H3 was written up as a hypothesis to test again, not a finding.** The reasons given at the time, before the replication:
 - **The sample is small:** 35 events, 21 tickers, 31 dates.
 - **The result is fragile in the robustness checks.** With a stricter definition of "negative" (score ≤ −0.3), or one event per ticker per 5 trading days, the groups fall below 15 and the test cannot be run. With earnings-window events kept in, the gap shrinks to 1.44 pp (Holm p 0.084).
 - **It isn't specific to bad news.** A post-hoc check, not pre-registered, gives a top-minus-bottom gap of +0.94 pp for *non-negative* events too. So part of H3 may be a general post-earnings drift between beats and misses, rather than something specific to negative headlines.
 - **The news is noisy.** Many headlines in these groups are only loosely about the stock they are filed under.
 
-A fair test would use a fresh, later sample, for example the GDELT Indian-outlet headlines described above, with the same pre-registered rules. This is descriptive research, not a trading signal.
+That test has now been run, on GDELT headlines from Indian outlets. This is descriptive research, not a trading signal.
+
+### Replication of H3 (GDELT headlines, pre-registered)
+
+**Verdict: not replicated.** On a sample about 24 times larger, the gap between earnings beats and misses after negative news is +0.07 pp, with a 95% interval of −0.29 to +0.43 pp. The original was +2.27 pp.
+
+The rules were added to the amendment log of [`docs/v3-preregistration.md`](docs/v3-preregistration.md) and pushed (commit `f23b9a5`) before any GDELT file was downloaded for this sample and before any return was joined to a GDELT headline. The sample is separate from the original 398 headlines and was never merged with them. The counts below were reported before the test was run, and the test was run once.
+
+**What was kept identical to the original H3:** FinBERT scoring of the title, the de-duplication rule, a negative event meaning score < 0, the earnings-window exclusion, the point-in-time earnings surprise with the original tercile cut-offs (from the same 228 releases), CAR[0,1] against the Nifty 50, two-way clustered standard errors and the within-month permutation test (10,000 shuffles).
+
+**What differs:** the source. Headlines are page titles from GDELT 2.0 GKG files (2026-01-01 to 2026-11-24), kept only from Indian outlets. A headline is assigned to every Nifty 50 company it names, using a fixed list of strict name aliases. The time stamp is the time GDELT first saw the article.
+
+| Step | Count |
+|---|---:|
+| GKG files read | 31,486 of 31,488 (2 do not exist on GDELT's server) |
+| Records from Indian outlets | 941,893 |
+| Ticker-headline rows naming a Nifty 50 company (47 tickers with prices) | 20,928 |
+| Stock-day events | 5,266 |
+| Negative events | 1,685 |
+| Negative events after the earnings exclusion | 1,466 |
+| Of those, in the top or bottom surprise tercile with a complete CAR[0,1] | 830 |
+| Top tercile / bottom tercile | 472 / 358 |
+
+| | Original (Yahoo headlines) | Replication (GDELT headlines) |
+|---|---|---|
+| Events (top / bottom) | 35 (19 / 16) | 830 (472 / 358) |
+| Tickers / dates | 21 / 31 | 44 / 212 |
+| Top minus bottom CAR[0,1] | +2.27 pp | **+0.07 pp** |
+| 95% CI | [+1.17, +3.37] | [−0.29, +0.43] |
+| Clustered p, two-sided | 0.0003 | 0.70 |
+| Clustered p, one-sided | n/a | 0.35 |
+| Permutation p | 0.0036 | 0.62 |
+
+The replication criterion was fixed in advance. All three conditions had to hold:
+
+| Condition | Result |
+|---|---|
+| Same sign as the original (positive) | Met (+0.07 pp) |
+| One-sided clustered p below 0.05 | Not met (0.35) |
+| Estimate at least 1.135 pp, half the original | Not met (0.07 pp) |
+
+How to read this:
+
+- **Both groups moved about the same.** After negative news, CAR[0,1] averaged −0.28 pp for stocks whose last results beat expectations and −0.35 pp for stocks whose last results missed. In the original sample the two figures were +1.06 pp and −1.21 pp.
+- **This is not a power problem.** The whole 95% interval lies below +0.43 pp, which is less than a fifth of the original estimate and well under the 1.135 pp threshold. A gap of the original size would have been easy to see in this sample.
+- **The original H3 was most likely a small-sample result.** It rested on 35 events, and the caveats listed above (fragile robustness checks, a similar gap for non-negative news, loosely related headlines) pointed the same way.
+- **A small effect is not ruled out.** FinBERT is only about 0.70 accurate on headlines like these (measured on 150 headlines whose labels were drafted with an LLM and reviewed by the author). Some events counted as negative are therefore not negative news, which pulls any real gap towards zero.
+
+Exploratory checks, named in the amendment before the test and **not** part of the verdict:
+
+| Check | Events (top / bottom) | Top minus bottom | 95% CI | Clustered p | Permutation p |
+|---|---|---:|---|---:|---:|
+| E1: stock-days that are also events in the original sample left out | 798 (458 / 340) | +0.00 pp | [−0.38, +0.38] | 0.98 | 0.98 |
+| E2: only headlines naming exactly one Nifty 50 company | 697 (402 / 295) | +0.04 pp | [−0.30, +0.38] | 0.80 | 0.79 |
+| E3: earnings-window events kept | 959 (526 / 433) | −0.17 pp | [−0.50, +0.16] | 0.31 | 0.26 |
+
+None of them shows a gap. No other test was run on this sample.
+
+Limits of the replication:
+
+- **It is only partly independent of the original.** It covers the same stocks and largely the same months, and some stories appear in both sources. Leaving out the overlapping stock-days (E1) changes nothing.
+- **It is a replication with a different source, not an exact rerun.** GDELT's coverage, its time stamps and the name-matching step all differ from Yahoo's per-ticker feed. A gap that exists only for Yahoo-style headlines would not show up here.
+- **Day 0 is partly before the news** for headlines published during market hours, as in the original.
+- **Same price and earnings data.** Both analyses use the same Yahoo Finance price and earnings files, so an error there would affect both.
+
+The summary numbers are in [`results/v3_replication.json`](results/v3_replication.json). The GDELT downloads and headline text are not in this repository.
 
 ## Limitations
 
@@ -195,6 +261,7 @@ A fair test would use a fresh, later sample, for example the GDELT Indian-outlet
 - **Headline-only, off-domain model.** FinBERT reads only titles, truncated to 128 tokens, and was fine-tuned on English financial news about Finnish companies (Financial PhraseBank), not Indian market news.
 - **Small, LLM-assisted label sets.** The Indian-headline comparison uses 150 headlines and the tagger check uses 100, so the confidence intervals are wide (about ±0.08 on accuracy). Both sets were drafted with an LLM and reviewed and confirmed by the project owner. That is one reviewer, with no inter-annotator agreement measured, and the review may be anchored on the LLM's draft. The labelled files hold third-party headline text and are not in this repository. Results from a single label pass should be treated as indicative only.
 - **FinBERT's training data.** FinBERT was fine-tuned on Financial PhraseBank, so its PhraseBank scores are in-sample. The Indian-headline set is the out-of-sample check, and FinBERT's accuracy drops from 0.89–0.97 there to 0.70.
+- **One finding, not replicated.** The only v3 result that passed its pre-registered test (H3) did not hold up on a larger second sample. Nothing in this project should be read as an established effect.
 - **Event study power.** The pre-registered power calculation assumed about 70 negative events and put the smallest reliably detectable mean CAR[2,5] at about 1.1 pp. Only 55 remained after exclusions, so the real threshold is higher. Smaller reversions would be missed, so the H1 null result does not rule out a small effect. The earnings surprises come from Yahoo Finance and have not been checked against exchange filings.
 - **Pooled observations are not independent.** Stocks move together, so the t-statistic is a rough guide, not a valid p-value.
 - **Survivorship and membership drift.** The ticker list in `finpulse/config.py` is a snapshot of current Nifty 50 members and is not point-in-time.
@@ -289,5 +356,5 @@ No secrets or API keys are needed.
 - News and prices: Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance), subject to Yahoo's terms. Not for redistribution or commercial use.
 - [Financial PhraseBank](https://huggingface.co/datasets/takala/financial_phrasebank) (Malo et al., 2014): CC BY-NC-SA 3.0. It is downloaded at runtime and not stored in this repo.
 - [ProsusAI/finbert](https://huggingface.co/ProsusAI/finbert) (Araci, 2019).
-- Indian headlines for the model comparison: [The GDELT Project](https://www.gdeltproject.org/) (GDELT 2.0 Global Knowledge Graph), free to use with citation. Headline text is not stored in this repo.
+- Indian headlines for the model comparison and the H3 replication: [The GDELT Project](https://www.gdeltproject.org/) (GDELT 2.0 Global Knowledge Graph), free to use with citation. Headline text is not stored in this repo.
 - [facebook/bart-large-mnli](https://huggingface.co/facebook/bart-large-mnli), the zero-shot model, used through the Hugging Face transformers zero-shot pipeline.
