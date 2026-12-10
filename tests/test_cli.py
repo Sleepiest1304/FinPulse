@@ -30,6 +30,15 @@ def test_collect_exit_code_reflects_total_failure(monkeypatch, tmp_path):
     assert calls["tickers"] == ["TCS.NS", "INFY.NS"]
 
 
+@pytest.mark.parametrize("summary, code", [
+    ({"fetched": 0, "new": 0, "failed": []}, 1),             # Yahoo answered with nothing at all
+    ({"fetched": 9, "new": 0, "failed": ["INFY.NS"]}, 0),    # one ticker down, the rest collected
+])
+def test_collect_fails_only_when_nothing_was_fetched(summary, code, monkeypatch, tmp_path):
+    monkeypatch.setattr("finpulse.collect.collect", lambda tickers, db, pause: summary)
+    assert cli.main(["collect", "TCS", "INFY", "--db", str(tmp_path / "t.db")]) == code
+
+
 def test_backtest_with_empty_db_returns_1(tmp_path, capsys):
     assert cli.main(["backtest", "--db", str(tmp_path / "t.db"), "--out", str(tmp_path)]) == 1
     assert "No headlines stored yet" in capsys.readouterr().out
@@ -48,6 +57,12 @@ def test_backtest_writes_results(monkeypatch, tmp_path):
     panel = pd.read_csv(tmp_path / "backtest_panel.csv")
     assert panel.loc[0, "ret_1d"] == pytest.approx(0.01)
     assert (tmp_path / "backtest_summary.csv").exists()
+
+    # Yahoo returns nothing: the earlier results are left alone.
+    before = (tmp_path / "backtest_summary.csv").read_bytes()
+    monkeypatch.setattr("finpulse.prices.fetch_prices", lambda tickers, start: pd.DataFrame())
+    assert cli.main(["backtest", "--db", str(db), "--out", str(tmp_path)]) == 1
+    assert (tmp_path / "backtest_summary.csv").read_bytes() == before
 
 
 def test_evaluate_writes_json_and_markdown(monkeypatch, tmp_path):

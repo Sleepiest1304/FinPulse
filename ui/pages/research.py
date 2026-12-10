@@ -85,7 +85,9 @@ with st.expander("Robustness variants of H1–H4"):
     else:
         table(research.tests_table(robustness, "p (Holm)"))
         st.caption("Each variant reruns the four confirmatory tests on the original sample with "
-                   "one choice changed. Rows marked \"n too small\" could not be tested.")
+                   "one choice changed. The pre-registration reports these as checks, not tests. "
+                   "Rows marked \"n too small\" could not be tested, and p (Holm) is adjusted "
+                   "only across the rows of a variant that were.")
 
 st.header("How to read this")
 st.markdown(

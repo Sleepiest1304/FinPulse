@@ -86,6 +86,8 @@ def t_crit(level: float, df: int) -> float:
     """Critical value c with P(|T| <= c) = level, found by bisection."""
     lo, hi = 0.0, 1e3
     target = 1.0 - level
+    while t_sf2(hi, df) > target and hi < 1e300:  # df = 1 with a level near 1 needs a wider bracket
+        hi *= 2
     for _ in range(200):
         mid = (lo + hi) / 2
         if t_sf2(mid, df) > target:
@@ -112,6 +114,8 @@ def ols_twoway(y, X, cluster_a, cluster_b) -> OLSResult:
         X = X[:, None]
     a = np.asarray(cluster_a).astype(str)
     b = np.asarray(cluster_b).astype(str)
+    if np.char.count(a, "|").any() or np.char.count(b, "|").any():
+        raise ValueError('cluster labels must not contain "|": it joins the two labels of an observation')
     ab = np.char.add(np.char.add(a, "|"), b)
     n, k = X.shape
     XtX_inv = np.linalg.pinv(X.T @ X)

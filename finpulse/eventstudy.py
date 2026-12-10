@@ -173,7 +173,7 @@ def flag_earnings_window(events: pd.DataFrame, earnings: pd.DataFrame,
         hi = days[min(p + window[1], len(days) - 1)]
         ed = by_ticker.get(t, np.array([], dtype="datetime64[ns]"))
         flags.append(bool(((ed >= np.datetime64(lo)) & (ed <= np.datetime64(hi))).any()))
-    out["near_earnings"] = flags
+    out["near_earnings"] = pd.Series(flags, index=out.index, dtype=bool)  # bool even with no events
     return out
 
 

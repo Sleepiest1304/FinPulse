@@ -20,7 +20,7 @@ Note the top row of the live analysis: FinBERT labels a fair-value *cut* as posi
 
 ## What it does
 
-- **Collect** (`python -m finpulse collect`): fetches headlines for all Nifty 50 tickers (or a subset), scores the ones not seen before with FinBERT, and saves the ticker, title, publisher, link, publish time, fetch time, label, confidence and class probabilities to `data/finpulse.db`. A scheduled GitHub Action runs it twice each weekday and commits the database back to the repo.
+- **Collect** (`python -m finpulse collect`): fetches headlines for all Nifty 50 tickers (or a subset), scores the ones not seen before with FinBERT, and saves the ticker, title, publisher, link, publish time, fetch time, label, confidence and class probabilities to `data/finpulse.db`. A GitHub Action is scheduled to run it twice each weekday and commits the database back to the repo; GitHub starts scheduled runs late and drops some, so in practice it has run about once a weekday.
 - **Dashboard** (`streamlit run app.py`, *Home* page): pick a stock, score its latest headlines live, optionally save them, and browse that stock's stored history.
 - **Backtest** (`python -m finpulse backtest`, *Backtest* page): per ticker and pooled, compares the daily mean sentiment score with the forward 1-day and 5-day returns. Reports Pearson and Spearman correlation, a rough t-statistic, hit rate, the always-up baseline and sample size.
 - **Model evaluation** (`python -m finpulse evaluate`, *Model Evaluation* page): compares FinBERT with VADER and a majority-class baseline on Financial PhraseBank (accuracy, macro F1, weighted F1). With `--labelled`, it compares them, plus a zero-shot NLI model, on labelled Indian headlines that none of the models were trained on. `--alternatives` reruns the scoring with borderline labels swapped. The page shows all three sets of results, including the event-type tagger check.
@@ -164,9 +164,9 @@ The question: does negative news mean something different for stocks whose lates
 **Method, briefly:**
 - **Abnormal returns:** stock return minus the Nifty 50 index return. CAR[a,b] sums these from trading day a to day b, where day 0 is the first trading day on which the headline could be acted on.
 - **Events:** an event is one stock-day of headlines, scored by FinBERT. Only novel headlines count; near-duplicates of the same stock's last 3 days are dropped. An event is "negative" if its mean score is below 0.
-- **Fundamentals:** the earnings surprise % from the most recent release that was public *before* day 0, so there is no look-ahead. Releases are split into terciles using cut-offs from all 228 releases in the sample.
+- **Fundamentals:** the earnings surprise % from the most recent release that was public *before* day 0, so the surprise itself involves no look-ahead. Releases are split into terciles using cut-offs from all 228 releases in the sample; the pre-registration notes this as a mild departure from point-in-time.
 - **Earnings window:** events with an earnings date between day −1 and day 5 are left out of H1–H4, so the tests aren't just picking up the results announcement.
-- **Inference:** standard errors are clustered by date and by ticker, and each test also gets a within-month permutation test (10,000 shuffles). p-values are Holm-adjusted across H1–H4.
+- **Inference:** standard errors are clustered by date and by ticker, and H1–H4 also get a within-month permutation test (10,000 shuffles). p-values are Holm-adjusted across H1–H4.
 
 **Data:** the database frozen at commit `6445562`: 398 headlines, 47 tickers, 331 stock-day events. 77 of the events were negative, and 75 events fell near an earnings date. Results: [`results/v3_confirmatory.csv`](results/v3_confirmatory.csv), with exploratory tests and robustness checks in `results/v3_exploratory.csv` and `results/v3_robustness.csv`.
 
@@ -358,7 +358,7 @@ No secrets or API keys are needed.
 
 1. Push this repository to GitHub.
 2. Under **Settings → Actions → General → Workflow permissions**, choose **Read and write permissions** so the collector can commit `data/finpulse.db`.
-3. Open **Actions → Collect headlines → Run workflow** once to seed the database. After that it runs on its schedule (about 08:53 and 16:53 IST, Monday to Friday; GitHub may start scheduled runs late).
+3. Open **Actions → Collect headlines → Run workflow** once to seed the database. After that it runs on its schedule (about 08:53 and 16:53 IST, Monday to Friday; GitHub starts scheduled runs late, often by hours, and drops some).
 4. Go to [share.streamlit.io](https://share.streamlit.io), click **Create app**, and choose this repo, branch `main`, main file `app.py`.
 5. Under **Advanced settings**, set Python to **3.12**, then **Deploy**.
 6. Streamlit Cloud redeploys when the branch changes, so each collector commit brings new history into the app.

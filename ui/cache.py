@@ -28,7 +28,10 @@ def scored(titles: tuple[str, ...]) -> list[dict]:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def prices(tickers: tuple[str, ...], start: str) -> pd.DataFrame:
-    return fetch_prices(list(tickers), start=start)
+    px = fetch_prices(list(tickers), start=start)
+    if px.empty:  # raise so that an empty answer is not cached for an hour
+        raise RuntimeError("Yahoo Finance returned no prices")
+    return px
 
 
 @st.cache_data(ttl=300, show_spinner=False)

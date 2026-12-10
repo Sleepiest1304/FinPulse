@@ -55,5 +55,6 @@ jobs:
             echo "No new headlines."
           else
             git commit -m "data: collect headlines $(date -u +%Y-%m-%dT%H:%MZ) [skip ci]"
-            git push
+            # If main moved during the run, replay this commit on top and try once more.
+            git push || (git pull --rebase && git push)
           fi

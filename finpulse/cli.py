@@ -60,7 +60,9 @@ def cmd_collect(args) -> int:
     summary = collect(args.tickers, args.db, args.pause)
     logging.info("done: %d fetched, %d new rows, %d failed tickers %s",
                  summary["fetched"], summary["new"], len(summary["failed"]), summary["failed"])
-    return 1 if len(summary["failed"]) == len(args.tickers) else 0
+    if not summary["fetched"]:
+        logging.error("no headlines fetched: Yahoo returned nothing for any ticker")
+    return 0 if summary["fetched"] else 1
 
 
 def cmd_backtest(args) -> int:
@@ -82,6 +84,9 @@ def cmd_backtest(args) -> int:
 
     panel = build_panel(heads, prices)
     summary = summarize(panel)
+    if summary.empty:
+        print("No stored headline lines up with a downloaded price; nothing written.")
+        return 1
 
     args.out.mkdir(parents=True, exist_ok=True)
     panel.to_csv(args.out / "backtest_panel.csv", index=False)
@@ -254,6 +259,10 @@ def cmd_replicate_h3(args) -> int:
     if _in_repo(args.cache, args.scores):
         print("--cache and --scores hold headline text; keep them outside the repository.")
         return 2
+    result_file = args.out / "v3_replication.json"
+    if args.run and result_file.exists():
+        print(f"{result_file} exists: the registered test has already been run once.")
+        return 2
     manifest = read_manifest(args.cache / "manifest.csv")
     done = done_files(args.cache)
     pull_stats = {
@@ -268,6 +277,9 @@ def cmd_replicate_h3(args) -> int:
     earnings = pd.read_csv(args.earnings)
     universe = [c for c in prices.columns if c != "^NSEI"]
     heads = rp.to_headlines(records, universe)
+    if heads.empty:
+        print(f"No headline in {args.cache} names a company in {args.prices}; run gdelt-pull first.")
+        return 1
     pull_stats["indian_outlet_records_after_url_dedup"] = int(
         records.sort_values(["date", "record_id"]).drop_duplicates("url").shape[0])
 
@@ -292,10 +304,6 @@ def cmd_replicate_h3(args) -> int:
         print("Counts only. H3 has not been run; pass --run to run it once.")
         return 0
 
-    result_file = args.out / "v3_replication.json"
-    if result_file.exists():
-        print(f"{result_file} exists: the registered test has already been run once.")
-        return 2
     from finpulse import storage
     from finpulse.eventstudy import build
 

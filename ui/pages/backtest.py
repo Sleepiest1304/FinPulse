@@ -31,6 +31,9 @@ except Exception as exc:
 
 panel = build_panel(heads, px)
 summary = summarize(panel)
+if summary.empty:
+    st.info("No stored headline lines up with a downloaded price yet. Try again after the next close.")
+    st.stop()
 
 horizon = st.radio("Horizon", ["1d", "5d"], horizontal=True)
 ret_col = f"ret_{horizon}"

@@ -28,6 +28,7 @@ def test_betainc_edges_and_symmetry():
 
 def test_t_crit():
     assert t_crit(0.95, 10) == pytest.approx(2.228139, abs=1e-4)
+    assert t_crit(0.9999, 1) == pytest.approx(6366.1977, rel=1e-6)   # beyond the first search bound
 
 
 def test_ols_recovers_coefficients():
@@ -78,3 +79,8 @@ def test_benjamini_hochberg():
     adj = benjamini_hochberg([0.01, 0.02, 0.03, 0.5])
     assert adj == pytest.approx([0.04, 0.04, 0.04, 0.5])
     assert benjamini_hochberg([1.0, 1.0]) == pytest.approx([1.0, 1.0])
+
+
+def test_ols_twoway_rejects_labels_that_could_collide():
+    with pytest.raises(ValueError, match="must not contain"):
+        ols_twoway([1.0, 2.0, 3.0], np.ones(3), ["x|y", "x", "q"], ["z", "y|z", "z"])
