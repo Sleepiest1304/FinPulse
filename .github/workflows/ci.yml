@@ -15,8 +15,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       # Tests mock the network and never load FinBERT, so torch/transformers
-      # are deliberately not installed here.
+      # are deliberately not installed here. streamlit is only for the page smoke tests.
       - name: Install test dependencies
-        run: pip install pandas numpy yfinance -r requirements-dev.txt
+        run: pip install pandas numpy yfinance streamlit -r requirements-dev.txt
       - name: Run tests
         run: pytest

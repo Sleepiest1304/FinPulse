@@ -23,8 +23,8 @@ Note the top row of the live analysis: FinBERT labels a fair-value *cut* as posi
 - **Collect** (`python -m finpulse collect`): fetches headlines for all Nifty 50 tickers (or a subset), scores the ones not seen before with FinBERT, and saves the ticker, title, publisher, link, publish time, fetch time, label, confidence and class probabilities to `data/finpulse.db`. A scheduled GitHub Action runs it twice each weekday and commits the database back to the repo.
 - **Dashboard** (`streamlit run app.py`, *Home* page): pick a stock, score its latest headlines live, optionally save them, and browse that stock's stored history.
 - **Backtest** (`python -m finpulse backtest`, *Backtest* page): per ticker and pooled, compares the daily mean sentiment score with the forward 1-day and 5-day returns. Reports Pearson and Spearman correlation, a rough t-statistic, hit rate, the always-up baseline and sample size.
-- **Model evaluation** (`python -m finpulse evaluate`, *Model Evaluation* page): compares FinBERT with VADER and a majority-class baseline on Financial PhraseBank (accuracy, macro F1, weighted F1). With `--labelled`, it compares them, plus a zero-shot NLI model, on labelled Indian headlines that none of the models were trained on. `--alternatives` reruns the scoring with borderline labels swapped.
-- **Event study** (`python -m finpulse eventstudy --prices CSV --earnings CSV`): runs the pre-registered v3 tests on abnormal returns, using locally saved price and earnings files. Those files are not in the repo.
+- **Model evaluation** (`python -m finpulse evaluate`, *Model Evaluation* page): compares FinBERT with VADER and a majority-class baseline on Financial PhraseBank (accuracy, macro F1, weighted F1). With `--labelled`, it compares them, plus a zero-shot NLI model, on labelled Indian headlines that none of the models were trained on. `--alternatives` reruns the scoring with borderline labels swapped. The page shows all three sets of results, including the event-type tagger check.
+- **Event study** (`python -m finpulse eventstudy --prices CSV --earnings CSV`): runs the pre-registered v3 tests on abnormal returns, using locally saved price and earnings files. Those files are not in the repo; `python -m finpulse fetch-v3-data --out DIR` downloads fresh copies from Yahoo Finance into a folder outside it. The *Research* page shows the committed results and the replication verdict.
 - **H3 replication** (`python -m finpulse gdelt-pull`, then `replicate-h3`): pulls Indian-outlet headlines from GDELT into a cache outside the repo, with a per-file manifest and resume, then reports the sample counts and runs the pre-registered replication test once.
 - **Event-type tagger check** (`python -m finpulse tagger-eval`): compares the rule-based event-type tagger with labelled headlines (accuracy, per-class precision and recall).
 
@@ -62,10 +62,12 @@ flowchart LR
         A[Home<br/>live + history]
         P1[Backtest page]
         P2[Model Evaluation page]
+        P3[Research page<br/>event study + replication]
     end
     DB --> A
     BT --> P1
-    EV -- results/model_eval.json --> P2
+    EV -- results/model_eval*.json --> P2
+    RES[(results/v3_*)] --> P3
 ```
 
 ### Backtest method
@@ -278,6 +280,7 @@ FinPulse/
 │   ├── config.py              # Nifty 50 tickers, paths, input validation
 │   ├── news.py                # Yahoo headlines, schema-tolerant parsing
 │   ├── prices.py              # Yahoo daily closes
+│   ├── earnings.py            # Yahoo earnings dates and EPS surprise
 │   ├── retry.py               # retry with exponential backoff
 │   ├── sentiment.py           # FinBERT inference (lazy-loaded)
 │   ├── storage.py             # SQLite persistence
@@ -293,11 +296,13 @@ FinPulse/
 │   └── replication.py         # pre-registered H3 replication
 ├── ui/                        # Streamlit layer, depends on finpulse/
 │   ├── cache.py               # st.cache wrappers around finpulse calls
+│   ├── research.py            # loads results/ into display tables (no Streamlit import)
 │   └── pages/
 │       ├── home.py            # live scoring + stored history
 │       ├── backtest.py        # sentiment vs forward returns
+│       ├── research.py        # event study and H3 replication results
 │       └── model_evaluation.py
-├── tests/                     # tests for every finpulse module; network mocked
+├── tests/                     # tests for every finpulse module and the results pages; network mocked
 ├── data/finpulse.db           # headline history, committed by the collector
 ├── results/                   # backtest, model evaluation and v3 summary tables
 ├── docs/                      # v3 pre-registration, screenshots
@@ -332,9 +337,18 @@ python -m finpulse evaluate             # downloads Financial PhraseBank from th
 pytest
 ```
 
+The event study needs price and earnings files that are kept out of the repo:
+
+```bash
+python -m finpulse fetch-v3-data --out ../finpulse-v3-data    # must be outside the repo
+python -m finpulse eventstudy --prices ../finpulse-v3-data/prices_v3.csv     --earnings ../finpulse-v3-data/earnings_v3.csv --out ../finpulse-v3-data/results
+```
+
+A fresh download will not reproduce the committed `results/v3_*` numbers exactly. Those came from files downloaded on 2026-11-25, which ended on that date and had no prices for ITC, JSWSTEEL or TRENT, and Yahoo revises adjusted prices and earnings data. The headlines in `data/finpulse.db` have also grown since the sample was frozen.
+
 Run `python -m finpulse <command> --help` for each command's options.
 
-Tests mock all network calls and never load FinBERT, so they run without torch or transformers installed. That is exactly how CI runs them.
+Tests mock all network calls and never load FinBERT, so they run without torch or transformers installed. That is exactly how CI runs them. The page smoke tests need Streamlit and are skipped when it is not installed.
 
 The database path can be overridden with the `FINPULSE_DB` environment variable. Running the collector locally changes `data/finpulse.db`, which the scheduled workflow also commits, so pull before you push.
 
