@@ -84,3 +84,47 @@ def test_eventstudy_writes_summaries(tmp_path):
     counts = json.loads((tmp_path / "v3_counts.json").read_text())
     assert counts["headlines"] == 10 and counts["negative_events"] == 10
     assert (tmp_path / "v3_exploratory.csv").exists() and (tmp_path / "v3_robustness.csv").exists()
+
+
+def test_fetch_v3_data_refuses_out_inside_repo(fake_yfinance, capsys):
+    assert cli.main(["fetch-v3-data", "--out", str(cli.ROOT / "results" / "v3data")]) == 2
+    assert "inside the repository" in capsys.readouterr().out
+    assert fake_yfinance["calls"] == 0 and not (cli.ROOT / "results" / "v3data").exists()
+
+
+def test_fetch_v3_data_writes_files_eventstudy_can_load(fake_yfinance, yahoo_earnings, monkeypatch,
+                                                        tmp_path, capsys):
+    from finpulse.eventstudy import prepare_earnings
+
+    monkeypatch.setattr(cli, "NIFTY50", ["TCS.NS", "INFY.NS", "WIPRO.NS"])
+    days = pd.DatetimeIndex(pd.bdate_range("2026-10-08", periods=3), name="Date")
+    cols = pd.MultiIndex.from_product([["Close"], ["INFY.NS", "TCS.NS", "WIPRO.NS", "^NSEI"]])
+    nan = float("nan")
+    fake_yfinance["download"] = pd.DataFrame([[1.5, 10.0, nan, 100.0], [2.5, 11.0, nan, 101.0],
+                                              [3.5, 12.0, nan, 102.0]], index=days, columns=cols)
+    fake_yfinance["earnings"] = {"TCS.NS": yahoo_earnings, "INFY.NS": ConnectionError("simulated outage")}
+    out = tmp_path / "v3"
+    assert cli.main(["fetch-v3-data", "--out", str(out), "--pause", "0", "--end", "2026-11-26"]) == 0
+    assert fake_yfinance["symbols"] == ["TCS.NS", "INFY.NS", "WIPRO.NS", "^NSEI"]
+    assert (fake_yfinance["kwargs"]["start"], fake_yfinance["kwargs"]["end"]) == ("2025-11-01", "2026-11-26")
+
+    prices = pd.read_csv(out / "prices_v3.csv", parse_dates=["date"]).set_index("date")
+    assert list(prices.columns) == ["INFY.NS", "TCS.NS", "^NSEI"]       # WIPRO.NS came back empty
+    assert prices.index.equals(pd.DatetimeIndex(days, name="date")) and prices.loc[days[2], "^NSEI"] == 102.0
+    earnings = prepare_earnings(pd.read_csv(out / "earnings_v3.csv"), prices.index)
+    assert earnings["ticker"].tolist() == ["TCS.NS"] * 2
+    assert earnings.loc[0, "available"] == days[2] and earnings.loc[0, "surprise"] == pytest.approx(2.27)
+
+    printed = capsys.readouterr().out
+    assert "prices: 2 tickers + ^NSEI, 3 days; earnings: 1 tickers, 2 rows" in printed
+    assert "failed: prices ['WIPRO.NS'], earnings ['INFY.NS', 'WIPRO.NS']" in printed
+    assert "2026-11-25" in printed and "will not reproduce" in printed
+
+
+def test_fetch_v3_data_writes_nothing_without_the_index(fake_yfinance, yahoo_earnings, monkeypatch,
+                                                        tmp_path, capsys):
+    monkeypatch.setattr(cli, "NIFTY50", ["TCS.NS"])
+    fake_yfinance["download"] = pd.DataFrame()
+    fake_yfinance["earnings"] = {"TCS.NS": yahoo_earnings}
+    assert cli.main(["fetch-v3-data", "--out", str(tmp_path / "v3"), "--pause", "0"]) == 1
+    assert "nothing written" in capsys.readouterr().out and not (tmp_path / "v3").exists()

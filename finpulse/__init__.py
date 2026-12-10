@@ -4,6 +4,7 @@ Core library with no Streamlit dependency. Modules:
     config       tickers, paths, input validation
     news         Yahoo Finance headlines (schema-tolerant parsing)
     prices       Yahoo Finance daily closes
+    earnings     Yahoo Finance earnings dates and EPS surprise
     retry        retry with exponential backoff
     sentiment    FinBERT inference (lazy-loaded)
     storage      SQLite persistence

@@ -26,6 +26,12 @@ Commands:
     replicate-h3 --cache DIR --prices CSV --earnings CSV --scores CSV [--run]
         Report the H3 replication counts; with --run, run the registered test
         once and write v3_replication*.
+    fetch-v3-data --out DIR [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--pause SECONDS]
+        Download the eventstudy / replicate-h3 inputs from Yahoo Finance into a
+        directory outside the repository: prices_v3.csv and earnings_v3.csv.
+        The committed results used files downloaded on 2026-11-25 (no ITC,
+        JSWSTEEL or TRENT prices); Yahoo revises its data, so a fresh download
+        will not reproduce them exactly.
 """
 from __future__ import annotations
 
@@ -36,7 +42,16 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from finpulse.config import DB_PATH, FINBERT_MODEL, NIFTY50, RESULTS_DIR, validate_ticker
+from finpulse.config import DB_PATH, FINBERT_MODEL, NIFTY50, RESULTS_DIR, ROOT, validate_ticker
+
+V3_DATA_CAVEAT = ("The committed results were computed from files downloaded on 2026-11-25, which ended on "
+                  "that date and had no prices for ITC, JSWSTEEL or TRENT. Yahoo also revises adjusted prices "
+                  "and earnings data, so a fresh download will not reproduce them exactly.")
+
+
+def _in_repo(*paths: Path) -> bool:
+    """True if any path resolves inside the repository, where downloaded data must not go."""
+    return any(p.resolve().is_relative_to(ROOT) for p in paths)
 
 
 def cmd_collect(args) -> int:
@@ -220,7 +235,7 @@ def cmd_eventstudy(args) -> int:
 def cmd_gdelt_pull(args) -> int:
     from finpulse.gdelt import pull
 
-    if args.cache.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
+    if _in_repo(args.cache):
         print("Refusing to cache GDELT data inside the repository; pass a --cache outside it.")
         return 2
     stats = pull(args.start, args.end, args.cache, workers=args.workers, pause=args.pause,
@@ -236,8 +251,7 @@ def cmd_replicate_h3(args) -> int:
     from finpulse import replication as rp
     from finpulse.gdelt import done_files, load_records, read_manifest
 
-    repo = Path(__file__).resolve().parents[1]
-    if any(p.resolve().is_relative_to(repo) for p in (args.cache, args.scores)):
+    if _in_repo(args.cache, args.scores):
         print("--cache and --scores hold headline text; keep them outside the repository.")
         return 2
     manifest = read_manifest(args.cache / "manifest.csv")
@@ -295,6 +309,31 @@ def cmd_replicate_h3(args) -> int:
     print(json.dumps(h3, indent=2, default=float))
     print(expl.to_string(index=False))
     print(f"VERDICT: {h3['verdict']}")
+    return 0
+
+
+def cmd_fetch_v3_data(args) -> int:
+    """Download prices_v3.csv and earnings_v3.csv, the eventstudy inputs (see V3_DATA_CAVEAT)."""
+    from finpulse.earnings import fetch_earnings
+    from finpulse.eventstudy import INDEX
+    from finpulse.prices import fetch_prices
+
+    if _in_repo(args.out):
+        print("Refusing to write downloaded data inside the repository; pass an --out outside it.")
+        return 2
+    prices = fetch_prices(NIFTY50, start=args.start, end=args.end, index=INDEX).dropna(axis=1, how="all")
+    earnings, no_earnings = fetch_earnings(NIFTY50, pause=args.pause)
+    if INDEX not in prices.columns or earnings.empty:
+        print(f"Yahoo returned no {INDEX} prices or no earnings; nothing written.")
+        return 1
+    args.out.mkdir(parents=True, exist_ok=True)
+    prices.to_csv(args.out / "prices_v3.csv", index_label="date")
+    earnings.to_csv(args.out / "earnings_v3.csv", index=False)
+    no_prices = [t for t in NIFTY50 if t not in prices.columns]
+    print(f"prices: {prices.shape[1] - 1} tickers + {INDEX}, {len(prices)} days; "
+          f"earnings: {earnings['ticker'].nunique()} tickers, {len(earnings)} rows; "
+          f"failed: prices {no_prices}, earnings {no_earnings}")
+    print(V3_DATA_CAVEAT)
     return 0
 
 
@@ -365,6 +404,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", type=Path, default=RESULTS_DIR)
     p.add_argument("--perm", type=int, default=10_000, help="permutations per confirmatory test")
     p.set_defaults(func=cmd_eventstudy)
+
+    p = sub.add_parser("fetch-v3-data", help="download the eventstudy price and earnings files",
+                       description="Download prices_v3.csv and earnings_v3.csv from Yahoo Finance. "
+                                   + V3_DATA_CAVEAT)
+    p.add_argument("--out", type=Path, required=True, help="directory outside the repo")
+    p.add_argument("--start", default="2025-11-01", help="first price date (the registered start)")
+    p.add_argument("--end", help="stop before this price date (default: today)")
+    p.add_argument("--pause", type=float, default=1.0, help="seconds between earnings requests")
+    p.set_defaults(func=cmd_fetch_v3_data)
     return parser
 
 
