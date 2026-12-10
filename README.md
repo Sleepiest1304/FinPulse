@@ -191,6 +191,26 @@ How to read this:
 
 That test has now been run, on GDELT headlines from Indian outlets. This is descriptive research, not a trading signal.
 
+#### Erratum (2026-12-10): two price rows that were not closing prices
+
+A code review after publication found two rows in the price file that the analysis used as closing prices:
+
+- **2026-11-25** was downloaded at 11:46 IST, while the market was open. The replication dropped this row. The original run did not.
+- **2026-01-15** was an NSE holiday. Yahoo repeats the previous day's stock prices on that date and gives no index value. The analysis counted it as a trading day, so abnormal returns were blank on that day and the next.
+
+The table above is the registered run and is left as published. Rerunning the original study without the two rows (`python -m finpulse eventstudy --last-close 2026-11-23 --sessions-only`, results in [`results/v3_erratum/`](results/v3_erratum/)) gives:
+
+| Test | Published | Corrected |
+|---|---|---|
+| H1 | +0.19 pp [−1.07, +1.45], n = 55, p 0.76 | +0.14 pp [−1.17, +1.45], n = 53, p 0.83 |
+| H2 | +0.48 [+0.05, +0.90], 55 vs 9,536, p 0.028, Holm 0.083 | +0.51 [+0.08, +0.94], 53 vs 9,787, p 0.020, Holm 0.060 |
+| H3 | +2.27 pp [+1.17, +3.37], n = 35, p 0.0003, Holm 0.0013 | the same; only the permutation p moves, from 0.0036 to 0.0058 |
+| H4 | +2.29 pp [+0.05, +4.53], n = 33, p 0.045, Holm 0.090 | +2.41 pp [+0.08, +4.74], n = 32, p 0.043, Holm 0.087 |
+
+No conclusion changes. H3 is still the only test that passes the Holm correction, and it still did not replicate. The corrected sample has 325 events, 75 of them negative.
+
+The replication's price data contains the same holiday row, so its events entering on 14 to 16 January 2026 have no CAR[0,1]. A corrected replication run has not been made; the registered run below stands as the result.
+
 ### Replication of H3 (GDELT headlines, pre-registered)
 
 **Verdict: not replicated.** On a sample about 24 times larger, the gap between earnings beats and misses after negative news is +0.07 pp, with a 95% interval of −0.29 to +0.43 pp. The original was +2.27 pp.

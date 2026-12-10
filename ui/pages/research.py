@@ -33,6 +33,20 @@ else:
         "H1, H3 and H4 are returns in percentage points (pp). H2 is a regression slope, shown as "
         "estimated. Clustered p-values use standard errors clustered by date and by ticker. "
         "p (Holm) is adjusted across the four tests.")
+    corrected = research.load_csv("v3_erratum/v3_confirmatory.csv")
+    if corrected is not None:
+        with st.expander("Erratum (2026-12-10): two price rows that were not closing prices"):
+            st.markdown(
+                "A code review after publication found two rows in the price file that this run "
+                "used as closing prices. The 2026-11-25 row was downloaded at 11:46 IST, while the "
+                "market was open. 2026-01-15 was an NSE holiday on which the data source repeats "
+                "the previous day's stock prices. The table above is the registered run and is "
+                "left as published. Rerun without the two rows:")
+            table(research.tests_table(corrected, "p (Holm)"))
+            st.markdown(
+                "No conclusion changes. H3 is unchanged apart from its permutation p-value, and it "
+                "is still the only test that passes the Holm correction. The replication's price "
+                "data has the same holiday row; a corrected replication run has not been made.")
 
 st.header("Replication of H3 (GDELT headlines, pre-registered)")
 if confirmatory is None or replication is None:

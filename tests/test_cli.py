@@ -101,6 +101,37 @@ def test_eventstudy_writes_summaries(tmp_path):
     assert (tmp_path / "v3_exploratory.csv").exists() and (tmp_path / "v3_robustness.csv").exists()
 
 
+@pytest.mark.filterwarnings("ignore:All-NaN slice")     # one event: nothing to winsorise
+def test_eventstudy_can_drop_rows_that_are_not_closes(tmp_path, monkeypatch):
+    import finpulse.eventstudy as es
+
+    db = tmp_path / "t.db"
+    days = pd.bdate_range("2026-01-05", periods=12)
+    storage.save_scored([{"ticker": "TCS.NS", "title": "TCS outage", "publisher": None, "link": None,
+                          "published_at": f"{days[1].date()}T04:00:00+00:00", "label": "negative",
+                          "confidence": 0.9, "p_positive": 0.05, "p_negative": 0.9, "p_neutral": 0.05,
+                          "score": -0.85}], model="test", path=db)
+    prices = pd.DataFrame({"date": days, "TCS.NS": range(100, 112), "INFY.NS": range(50, 62),
+                           "^NSEI": [float(v) for v in range(200, 212)]})
+    prices.loc[5, ["TCS.NS", "INFY.NS", "^NSEI"]] = [104, 54, float("nan")]      # a holiday repeat
+    prices.to_csv(tmp_path / "p.csv", index=False)
+    pd.DataFrame({"earnings_date": ["2026-01-02 05:00:00-05:00"], "EPS Estimate": [1.0],
+                  "Reported EPS": [1.1], "Surprise(%)": [10.0], "ticker": ["TCS.NS"]}
+                 ).to_csv(tmp_path / "e.csv", index=False)
+    build, used = es.build, []
+    monkeypatch.setattr(es, "build", lambda heads, px, earn: used.append(list(px.index)) or build(heads, px, earn))
+
+    def price_days(*flags):
+        assert cli.main(["eventstudy", "--db", str(db), "--prices", str(tmp_path / "p.csv"), "--earnings",
+                         str(tmp_path / "e.csv"), "--out", str(tmp_path / "out"), "--perm", "20", *flags]) == 0
+        return used[-1]
+
+    assert price_days() == list(days)                                   # as registered: every row
+    assert price_days("--sessions-only") == [*days[:5], *days[6:]]
+    assert price_days("--sessions-only", "--last-close", str(days[9].date())) == [*days[:5], *days[6:10]]
+
+
+
 def test_fetch_v3_data_refuses_out_inside_repo(fake_yfinance, capsys):
     assert cli.main(["fetch-v3-data", "--out", str(cli.ROOT / "results" / "v3data")]) == 2
     assert "inside the repository" in capsys.readouterr().out

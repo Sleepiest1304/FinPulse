@@ -59,11 +59,14 @@ def test_research_page_shows_the_verdict_and_every_table():
     assert "exploratory, not part of the verdict" in shown
     assert "Nothing here is an established effect." in shown
     assert not at.info
-    # confirmatory, comparison, criteria, counts, E1-E3, S1-S14, robustness
-    assert len(at.dataframe) == 7
+    # confirmatory, its erratum rerun, comparison, criteria, counts, E1-E3, S1-S14, robustness
+    assert len(at.dataframe) == 8
     confirmatory = at.dataframe[0].value.set_index("Test")
     assert confirmatory.loc["H3", "Estimate"] == "+2.27 pp"
     assert confirmatory.loc["H2", "Estimate"] == "+0.48"
+    corrected = at.dataframe[1].value.set_index("Test")
+    assert corrected.loc["H3", "Estimate"] == "+2.27 pp" and corrected.loc["H1", "n"] == 53
+    assert "left as published" in shown
 
 
 @pytest.mark.parametrize("page, sections", [("model_evaluation.py", 3), ("research.py", 4)])

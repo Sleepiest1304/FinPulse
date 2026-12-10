@@ -194,13 +194,18 @@ def cmd_eventstudy(args) -> int:
 
     from finpulse import storage
     from finpulse.eventstudy import build
+    from finpulse.prices import closed_sessions
     from finpulse.v3tests import confirmatory, exploratory, robustness
 
     heads = storage.load_headlines(path=args.db)
     if heads.empty:
         print("No headlines stored yet.")
         return 1
-    prices = pd.read_csv(args.prices, parse_dates=["date"]).set_index("date")
+    prices = pd.read_csv(args.prices, parse_dates=["date"]).set_index("date").sort_index()
+    if args.last_close:
+        prices = prices.loc[:args.last_close]
+    if args.sessions_only:
+        prices = closed_sessions(prices)
     earnings = pd.read_csv(args.earnings)
     data = build(heads, prices, earnings)
     ev, base = data["events"], data["base"]
@@ -411,6 +416,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--db", type=Path, default=DB_PATH)
     p.add_argument("--out", type=Path, default=RESULTS_DIR)
     p.add_argument("--perm", type=int, default=10_000, help="permutations per confirmatory test")
+    p.add_argument("--last-close", help="drop price rows after this date (the registered run kept all)")
+    p.add_argument("--sessions-only", action="store_true",
+                   help="drop holiday rows that repeat the previous closes (the registered run kept them)")
     p.set_defaults(func=cmd_eventstudy)
 
     p = sub.add_parser("fetch-v3-data", help="download the eventstudy price and earnings files",

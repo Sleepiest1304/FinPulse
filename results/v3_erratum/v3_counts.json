@@ -1,0 +1,37 @@
+{
+  "headlines": 398,
+  "headlines_with_entry_day": 390,
+  "repeats": 4,
+  "multi_ticker": 9,
+  "headline_types": {
+    "other": 222,
+    "earnings": 123,
+    "macro": 19,
+    "regulatory": 11,
+    "rumour": 8,
+    "management": 7
+  },
+  "events": 325,
+  "events_with_novel_score": 321,
+  "negative_events": 75,
+  "near_earnings": 75,
+  "events_with_surprise": 317,
+  "terciles": {
+    "middle": 121,
+    "top": 101,
+    "bottom": 95
+  },
+  "no_news_stock_days": 9951,
+  "surprise_reference": {
+    "winsor": [
+      -42.4125,
+      43.54499999999987
+    ],
+    "cuts": [
+      -3.6166666666666654,
+      4.136666666666674
+    ],
+    "n_releases": 228
+  },
+  "permutations": 10000
+}
