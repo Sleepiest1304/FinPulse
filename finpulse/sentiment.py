@@ -6,6 +6,7 @@ and does not require torch (useful for tests and CI).
 from __future__ import annotations
 
 import functools
+from pathlib import Path
 
 import numpy as np
 
@@ -55,6 +56,16 @@ def load_model(name: str = FINBERT_MODEL):
     model = AutoModelForSequenceClassification.from_pretrained(name)
     model.eval()
     return tokenizer, model
+
+
+def model_revision(name: str = FINBERT_MODEL) -> str:
+    """Hugging Face commit of the weights ``load_model`` uses, or 'unknown' if they are not from the Hub cache."""
+    from huggingface_hub import try_to_load_from_cache
+
+    load_model(name)      # the cache then holds exactly what is being used
+    cached = try_to_load_from_cache(name, "config.json")
+    # The cached file sits at .../snapshots/<commit>/config.json.
+    return Path(cached).parent.name if isinstance(cached, str) else "unknown"
 
 
 def get_sentiment(texts: list[str], batch_size: int = BATCH_SIZE) -> list[dict]:

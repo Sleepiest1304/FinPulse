@@ -1,6 +1,10 @@
+import sys
+import types
+
 import numpy as np
 import pytest
 
+from finpulse import sentiment
 from finpulse.sentiment import get_sentiment, probs_to_results
 
 FINBERT_LABELS = {0: "positive", 1: "negative", 2: "neutral"}
@@ -29,3 +33,17 @@ def test_probs_to_results_validates_input():
 def test_get_sentiment_empty_input_skips_model():
     assert get_sentiment([]) == []
     assert get_sentiment(["", "   ", None]) == []
+
+
+@pytest.mark.parametrize("cached, expected", [
+    ("/cache/hub/models--ProsusAI--finbert/snapshots/0bc2ac1/config.json", "0bc2ac1"),
+    (None, "unknown"),          # weights loaded from somewhere other than the Hub cache
+])
+def test_model_revision_is_the_cached_snapshot_commit(cached, expected, monkeypatch):
+    hub = types.ModuleType("huggingface_hub")
+    hub.try_to_load_from_cache = lambda name, filename: cached
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    loaded = []
+    monkeypatch.setattr(sentiment, "load_model", loaded.append)
+    assert sentiment.model_revision("ProsusAI/finbert") == expected
+    assert loaded == ["ProsusAI/finbert"]      # the lookup follows a load, so the cache is current

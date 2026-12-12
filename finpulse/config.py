@@ -9,6 +9,10 @@ ROOT = Path(__file__).resolve().parent.parent
 # SQLite database holding every scored headline. Override with FINPULSE_DB.
 DB_PATH = Path(os.environ.get("FINPULSE_DB", ROOT / "data" / "finpulse.db"))
 
+# Append-only archive (finpulse.archive). It holds third-party headline text, so it has no
+# default inside the repository: set FINPULSE_ARCHIVE or pass --archive.
+ARCHIVE_PATH = Path(os.environ["FINPULSE_ARCHIVE"]) if os.environ.get("FINPULSE_ARCHIVE") else None
+
 RESULTS_DIR = ROOT / "results"
 
 FINBERT_MODEL = "ProsusAI/finbert"

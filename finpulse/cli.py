@@ -32,6 +32,18 @@ Commands:
         The committed results used files downloaded on 2026-11-25 (no ITC,
         JSWSTEEL or TRENT prices); Yahoo revises its data, so a fresh download
         will not reproduce them exactly.
+    archive-import --archive PATH [--db PATH]
+        Copy the headline database into the append-only archive (safe to rerun).
+    archive-gdelt --archive PATH --cache DIR [--start TS] [--end TS] [--workers N]
+        Add recent GDELT headlines that name a Nifty 50 company to the archive.
+        Starts where the last run stopped, or one day back the first time.
+    archive-score --archive PATH
+        Score archived headlines that the current FinBERT weights have not scored.
+    archive-status --archive PATH
+        Counts by source and model, a hash check of every row, and the digest.
+
+    The archive holds headline text and must live outside the repository. Its
+    path comes from --archive or the FINPULSE_ARCHIVE environment variable.
 """
 from __future__ import annotations
 
@@ -39,10 +51,11 @@ import argparse
 import json
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from finpulse.config import DB_PATH, FINBERT_MODEL, NIFTY50, RESULTS_DIR, ROOT, validate_ticker
+from finpulse.config import (ARCHIVE_PATH, DB_PATH, FINBERT_MODEL, NIFTY50, RESULTS_DIR, ROOT,
+                             validate_ticker)
 
 V3_DATA_CAVEAT = ("The committed results were computed from files downloaded on 2026-11-25, which ended on "
                   "that date and had no prices for ITC, JSWSTEEL or TRENT. Yahoo also revises adjusted prices "
@@ -350,6 +363,143 @@ def cmd_fetch_v3_data(args) -> int:
     return 0
 
 
+def _archive_path(args) -> Path | None:
+    """The archive path, or None (after saying why) if it is missing or inside the repository."""
+    if args.archive is None:
+        print("No archive path: pass --archive or set FINPULSE_ARCHIVE.")
+    elif _in_repo(args.archive):
+        print("The archive holds headline text; keep it outside the repository.")
+    else:
+        return args.archive
+    return None
+
+
+def cmd_archive_import(args) -> int:
+    from finpulse import archive
+
+    path = _archive_path(args)
+    if path is None:
+        return 2
+    if not args.db.exists():
+        print(f"No headline database at {args.db}.")
+        return 1
+    run = archive.start_run("archive-import")
+    captures, scores = archive.import_headlines(args.db, path, run)
+    archive.finish_run(run, path, captures, scores, note=f"from {args.db.name}")
+    print(f"{captures} captures and {scores} scores added from {args.db.name}")
+    return 0
+
+
+GKG_FMT = "%Y%m%d%H%M%S"
+
+
+def gdelt_window(start: str | None, end: str | None, last: str | None, now: datetime) -> tuple[str, str]:
+    """First and last GKG timestamp to fetch.
+
+    Without ``start``, carry on from the file after ``last`` (the last one a
+    previous run covered), or go one day back if there was no previous run.
+    Without ``end``, stop at the newest file GDELT is likely to have posted:
+    each 15-minute file appears a few minutes after its slot.
+    """
+    def floor(t):
+        return t.replace(minute=t.minute - t.minute % 15, second=0, microsecond=0)
+
+    if not end:
+        end = floor(now - timedelta(minutes=20)).strftime(GKG_FMT)
+    if not start and last:
+        start = (datetime.strptime(last, GKG_FMT) + timedelta(minutes=15)).strftime(GKG_FMT)
+    elif not start:
+        start = floor(now - timedelta(days=1)).strftime(GKG_FMT)
+    return start, end
+
+
+def cmd_archive_gdelt(args) -> int:
+    from finpulse import archive
+    from finpulse.gdelt import done_files, gkg_timestamps, pull
+
+    path = _archive_path(args)
+    if path is None:
+        return 2
+    if _in_repo(args.cache):
+        print("Refusing to cache GDELT data inside the repository; pass a --cache outside it.")
+        return 2
+    start, end = gdelt_window(args.start, args.end, archive.last_window_end("archive-gdelt", path),
+                              datetime.now(timezone.utc).replace(tzinfo=None))
+    if start > end:
+        print(f"Nothing to fetch: no GDELT file from {start} to {end}.")
+        return 0
+
+    run = archive.start_run("archive-gdelt")
+    pull(start, end, args.cache, workers=args.workers, pause=args.pause)
+    wanted, done = gkg_timestamps(start, end), done_files(args.cache)
+    read = [ts for ts in wanted if ts in done]
+    if not read:
+        print(f"GDELT has no file from {start} to {end} yet; nothing recorded.")
+        return 0
+    # Files missing at the end of the window are not posted yet, so the window stops at the last
+    # one read and the next run starts after it. A file missing before that is a gap.
+    covered = read[-1]
+    gaps = wanted.index(covered) + 1 - len(read)
+    rows = archive.gdelt_rows(args.cache, read)
+    added = archive.add_captures(rows, "gdelt", run, path)
+    archive.finish_run(run, path, captures_added=added, window=(start, covered),
+                       note=f"{gaps} files skipped")
+    print(f"GDELT files {start} to {covered}: {len(rows)} headlines name a Nifty 50 company, "
+          f"{added} new; {gaps} files skipped")
+    if covered < end:
+        print(f"Files after {covered} are not posted yet; the next run starts there.")
+    if gaps:
+        print(f"Rerun with --start {start} --end {covered} to retry the skipped files.")
+    return 0
+
+
+def cmd_archive_score(args) -> int:
+    from finpulse import archive
+    from finpulse.sentiment import get_sentiment, model_revision
+
+    path = _archive_path(args)
+    if path is None:
+        return 2
+    revision = model_revision()
+    todo = archive.unscored(FINBERT_MODEL, revision, path)
+    if not todo:
+        print(f"Nothing to score: every capture has a {FINBERT_MODEL} score at revision {revision}.")
+        return 0
+    run = archive.start_run("archive-score")
+    results = get_sentiment([title for _, title in todo])
+    rows = [{"capture_id": cid, **res} for (cid, _), res in zip(todo, results, strict=True)]
+    added = archive.add_scores(rows, FINBERT_MODEL, revision, run, path)
+    archive.finish_run(run, path, scores_added=added, note=f"{FINBERT_MODEL}@{revision}")
+    print(f"{added} scores added ({FINBERT_MODEL}, revision {revision})")
+    return 0
+
+
+def cmd_archive_status(args) -> int:
+    from finpulse import archive
+
+    path = _archive_path(args)
+    if path is None:
+        return 2
+    if not path.exists():
+        print(f"No archive at {path} yet.")
+        return 1
+    st, bad = archive.status(path), archive.verify(path)
+    for s in st["sources"]:
+        print(f"{s['source']}: {s['captures']} captures, {s['tickers']} tickers, "
+              f"first seen {s['first_seen_from']} to {s['first_seen_to']}")
+    for m in st["models"]:
+        print(f"{m['model']} (revision {m['model_revision']}): {m['scores']} scores")
+    print(f"{st['runs']} runs recorded")
+    changed = len(bad["captures"]) + len(bad["scores"])
+    if changed:
+        print(f"HASH CHECK FAILED: captures {bad['captures']}, scores {bad['scores']} "
+              "no longer match their stored hash.")
+        return 1
+    print("hash check: every row matches its stored hash")
+    print(f"digest: {st['digest']}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m finpulse",
                                      description="FinPulse: Nifty 50 news sentiment.")
@@ -429,6 +579,30 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--end", help="stop before this price date (default: today)")
     p.add_argument("--pause", type=float, default=1.0, help="seconds between earnings requests")
     p.set_defaults(func=cmd_fetch_v3_data)
+
+    archive_help = "archive file outside the repo (default: FINPULSE_ARCHIVE)"
+    p = sub.add_parser("archive-import", help="copy the headline database into the archive")
+    p.add_argument("--archive", type=Path, default=ARCHIVE_PATH, help=archive_help)
+    p.add_argument("--db", type=Path, default=DB_PATH)
+    p.set_defaults(func=cmd_archive_import)
+
+    p = sub.add_parser("archive-gdelt", help="add recent GDELT headlines to the archive")
+    p.add_argument("--archive", type=Path, default=ARCHIVE_PATH, help=archive_help)
+    p.add_argument("--cache", type=Path, required=True,
+                   help="directory outside the repo; not the replication's gdelt-pull cache")
+    p.add_argument("--start", help="first GKG timestamp (default: after the last run, or one day back)")
+    p.add_argument("--end", help="last GKG timestamp (default: the latest file GDELT has posted)")
+    p.add_argument("--workers", type=int, default=2, choices=[1, 2, 3])
+    p.add_argument("--pause", type=float, default=0.5, help="seconds each worker waits per file")
+    p.set_defaults(func=cmd_archive_gdelt)
+
+    p = sub.add_parser("archive-score", help="score archived headlines not yet scored")
+    p.add_argument("--archive", type=Path, default=ARCHIVE_PATH, help=archive_help)
+    p.set_defaults(func=cmd_archive_score)
+
+    p = sub.add_parser("archive-status", help="archive counts, hash check and digest")
+    p.add_argument("--archive", type=Path, default=ARCHIVE_PATH, help=archive_help)
+    p.set_defaults(func=cmd_archive_status)
     return parser
 
 

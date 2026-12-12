@@ -26,6 +26,7 @@ Note the top row of the live analysis: FinBERT labels a fair-value *cut* as posi
 - **Model evaluation** (`python -m finpulse evaluate`, *Model Evaluation* page): compares FinBERT with VADER and a majority-class baseline on Financial PhraseBank (accuracy, macro F1, weighted F1). With `--labelled`, it compares them, plus a zero-shot NLI model, on labelled Indian headlines that none of the models were trained on. `--alternatives` reruns the scoring with borderline labels swapped. The page shows all three sets of results, including the event-type tagger check.
 - **Event study** (`python -m finpulse eventstudy --prices CSV --earnings CSV`): runs the pre-registered v3 tests on abnormal returns, using locally saved price and earnings files. Those files are not in the repo; `python -m finpulse fetch-v3-data --out DIR` downloads fresh copies from Yahoo Finance into a folder outside it. The *Research* page shows the committed results and the replication verdict.
 - **H3 replication** (`python -m finpulse gdelt-pull`, then `replicate-h3`): pulls Indian-outlet headlines from GDELT into a cache outside the repo, with a per-file manifest and resume, then reports the sample counts and runs the pre-registered replication test once.
+- **Archive** (`python -m finpulse archive-import`, `archive-gdelt`, `archive-score`, `archive-status`): keeps an append-only record, in a file outside the repo, of every headline captured, the source it came from, when it was first stored, and every score a model version gave it. Rows are never changed or deleted; see [Archive](#archive).
 - **Event-type tagger check** (`python -m finpulse tagger-eval`): compares the rule-based event-type tagger with labelled headlines (accuracy, per-class precision and recall).
 
 ## Architecture
@@ -313,6 +314,7 @@ FinPulse/
 │   ├── stats.py               # clustered OLS, p-values, multiple-testing corrections
 │   ├── v3tests.py             # pre-registered v3 tests
 │   ├── gdelt.py               # resumable GDELT pull, Nifty 50 name matching
+│   ├── archive.py             # append-only archive of captures and scores
 │   └── replication.py         # pre-registered H3 replication
 ├── ui/                        # Streamlit layer, depends on finpulse/
 │   ├── cache.py               # st.cache wrappers around finpulse calls
@@ -371,6 +373,23 @@ Run `python -m finpulse <command> --help` for each command's options.
 Tests mock all network calls and never load FinBERT, so they run without torch or transformers installed. That is exactly how CI runs them. The page smoke tests need Streamlit and are skipped when it is not installed.
 
 The database path can be overridden with the `FINPULSE_DB` environment variable. Running the collector locally changes `data/finpulse.db`, which the scheduled workflow also commits, so pull before you push.
+
+### Archive
+
+The archive is a separate SQLite file that only grows. It holds headline text, so it must live outside the repo: the commands refuse a path inside it. Give the path with `--archive` or the `FINPULSE_ARCHIVE` environment variable.
+
+```bash
+export FINPULSE_ARCHIVE=../finpulse-private/archive.db
+python -m finpulse archive-import                                  # copy data/finpulse.db in (safe to rerun)
+python -m finpulse archive-gdelt --cache ../finpulse-private/gdelt-cache   # add recent GDELT headlines
+python -m finpulse archive-score                                   # score what the current weights have not scored
+python -m finpulse archive-status                                  # counts, hash check, digest
+```
+
+- **What a row records.** A capture has its source (`yahoo` or `gdelt`), ticker, title, publisher, link, the time this project first stored it, and, for GDELT, the time of the 15-minute GDELT file it arrived in. A score has the model name and the Hugging Face commit of the weights. Scoring a headline again with other weights adds a row.
+- **Append-only.** Database triggers refuse every UPDATE and DELETE. They guard against bugs and accidents, not against someone editing the file directly. For that, each row stores a SHA-256 of its own content, `archive-status` rechecks every row, and its `digest` line is one hash over all of them, which can be published to date the archive's state without publishing its content.
+- **`archive-gdelt`** carries on from the last GDELT file a previous run covered, or goes one day back the first time. A file GDELT has not posted yet is left for the next run. It keeps headlines from Indian outlets that name a Nifty 50 company, using the same name matching as the H3 replication. Give it its own `--cache`, not the replication's `gdelt-pull` cache, which is a fixed record.
+- **Imported rows.** Rows copied from `data/finpulse.db` keep the time they were first stored there. The weights revision was not recorded at the time, so it is `unknown`.
 
 ## Deploying to Streamlit Community Cloud
 
