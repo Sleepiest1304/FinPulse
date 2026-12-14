@@ -210,7 +210,18 @@ The table above is the registered run and is left as published. Rerunning the or
 
 No conclusion changes. H3 is still the only test that passes the Holm correction, and it still did not replicate. The corrected sample has 325 events, 75 of them negative.
 
-The replication's price data contains the same holiday row, so its events entering on 14 to 16 January 2026 have no CAR[0,1]. A corrected replication run has not been made; the registered run below stands as the result.
+The replication's price data contains the same holiday row, so its events entering on 14 to 16 January 2026 had no CAR[0,1]. (Its 2026-11-25 row was already dropped by the registered rules.) The replication was run once more without the holiday row, with nothing else changed (`python -m finpulse replicate-h3 --sessions-only --run`, same inputs as the registered run, results in [`results/v3_erratum/v3_replication.json`](results/v3_erratum/v3_replication.json)):
+
+| Replication of H3 | Published | Corrected |
+|---|---|---|
+| Events (top / bottom) | 830 (472 / 358) | 834 (474 / 360) |
+| Tickers / dates | 44 / 212 | 44 / 214 |
+| Top minus bottom CAR[0,1] | +0.07 pp [−0.29, +0.43] | +0.07 pp [−0.27, +0.42] |
+| Clustered p, two-sided (one-sided) | 0.70 (0.35) | 0.68 (0.34) |
+| Permutation p | 0.62 | 0.63 |
+| E1 / E2 / E3 | +0.00 / +0.04 / −0.17 pp | +0.01 / +0.04 / −0.19 pp |
+
+Six events entering on 14 or 16 January now have a complete CAR[0,1]. Two events from 9 and 13 January drop out, because their earnings window (trading days D−1 to D+5) now reaches one trading day further and covers an earnings date. Nothing outside 8 to 16 January changes. The conclusion does not change: H3 is still not replicated, and none of the three conditions that failed comes closer to passing. The registered run below remains the result of record.
 
 ### Replication of H3 (GDELT headlines, pre-registered)
 

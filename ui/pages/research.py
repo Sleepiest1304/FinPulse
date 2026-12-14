@@ -46,7 +46,10 @@ else:
             st.markdown(
                 "No conclusion changes. H3 is unchanged apart from its permutation p-value, and it "
                 "is still the only test that passes the Holm correction. The replication's price "
-                "data has the same holiday row; a corrected replication run has not been made.")
+                "data has the same holiday row. Run once more without it, the replication gives "
+                "+0.07 pp [−0.27, +0.42], n = 834, one-sided p 0.34 (published: +0.07 pp "
+                "[−0.29, +0.43], n = 830, one-sided p 0.35). It is still not replicated, and the "
+                "registered run below remains the result of record.")
 
 st.header("Replication of H3 (GDELT headlines, pre-registered)")
 if confirmatory is None or replication is None:

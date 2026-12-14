@@ -131,6 +131,21 @@ def test_replicate_h3_without_run_reports_counts_only(tmp_path, capsys):
     assert {k: counts[k] for k in expected} == expected
 
 
+def test_replicate_h3_can_drop_holiday_rows(tmp_path, monkeypatch):
+    args, _ = inputs(tmp_path)
+    prices = pd.read_csv(tmp_path / "p.csv", parse_dates=["date"]).set_index("date")
+    prices.iloc[5] = prices.iloc[4]                          # a holiday repeat ...
+    prices.iloc[5, -1] = float("nan")                        # ... with no index value
+    prices.to_csv(tmp_path / "p.csv", index_label="date")
+    build_sample, used = rp.build_sample, []
+    monkeypatch.setattr(rp, "build_sample",
+                        lambda heads, px, earn: used.append(list(px.index)) or build_sample(heads, px, earn))
+    assert cli.main(args) == 0
+    assert used[-1] == list(DAYS)                            # as registered: every row
+    assert cli.main(args + ["--sessions-only"]) == 0
+    assert used[-1] == [*DAYS[:5], *DAYS[6:]]
+
+
 def test_replicate_h3_run_writes_the_verdict_without_headline_text(tmp_path, capsys):
     args, titles = inputs(tmp_path)
     assert cli.main(args + ["--run"]) == 0

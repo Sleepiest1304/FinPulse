@@ -23,7 +23,7 @@ Commands:
     gdelt-pull --cache DIR [--start TS] [--end TS] [--workers N]
         Resumable pull of Indian-outlet GDELT GKG records into a cache outside
         the repository, with a per-file manifest.
-    replicate-h3 --cache DIR --prices CSV --earnings CSV --scores CSV [--run]
+    replicate-h3 --cache DIR --prices CSV --earnings CSV --scores CSV [--sessions-only] [--run]
         Report the H3 replication counts; with --run, run the registered test
         once and write v3_replication*.
     fetch-v3-data --out DIR [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--pause SECONDS]
@@ -292,6 +292,9 @@ def cmd_replicate_h3(args) -> int:
     }
     records = load_records(args.cache)
     prices = pd.read_csv(args.prices, parse_dates=["date"]).set_index("date")
+    if args.sessions_only:
+        from finpulse.prices import closed_sessions
+        prices = closed_sessions(prices.sort_index())
     earnings = pd.read_csv(args.earnings)
     universe = [c for c in prices.columns if c != "^NSEI"]
     heads = rp.to_headlines(records, universe)
@@ -549,6 +552,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--perm", type=int, default=10_000)
     p.add_argument("--run", action="store_true",
                    help="run the registered test (once); without it only counts are reported")
+    p.add_argument("--sessions-only", action="store_true",
+                   help="drop holiday rows that repeat the previous closes (the registered run kept them)")
     p.set_defaults(func=cmd_replicate_h3)
 
     p = sub.add_parser("tagger-eval", help="rule-based event-type tagger vs labels")
