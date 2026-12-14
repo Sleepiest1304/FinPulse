@@ -65,7 +65,9 @@ else:
         "to a GDELT headline. The sample is separate from the original headlines and was never "
         "merged with them. The scoring, the definition of a negative event, the earnings "
         "exclusion, the surprise terciles and the tests are the same as in the original H3. "
-        "Only the headline source differs.")
+        "Only the headline source differs.\n\n"
+        "Headlines from [The GDELT Project](https://www.gdeltproject.org/) "
+        "(GDELT 2.0 Global Knowledge Graph).")
     table(research.replication_comparison(original, h3))
 
     st.subheader("Replication criterion")

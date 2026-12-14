@@ -74,7 +74,7 @@ flowchart LR
 ### Backtest method
 
 1. Each headline is assigned to the first NSE close at which it was public. A headline published by 15:30 IST counts for that day's close. A later one counts for the next trading day. Weekends and holidays roll forward. When the source gives no publish time, the (later) fetch time is used.
-2. Per stock and trading day *D*, the signal is the mean FinBERT score (P(positive) − P(negative), from −1 to +1) of that day's headlines.
+2. Per stock and trading day *D*, the score used is the mean FinBERT score (P(positive) − P(negative), from −1 to +1) of that day's headlines.
 3. The target is the adjusted-close return from *D* to *D+1* and *D+5*. The move on the headline's own day is **not** counted, so any reaction during that day is excluded by design.
 4. **Hit rate** is the share of days where the sign of the score matches the sign of the return. It should be read against the **up-day rate**, the hit rate of always guessing "up".
 
@@ -153,7 +153,7 @@ First collection run, 2026-11-23: 370 headlines for 47 tickers (Yahoo returned n
 How to read this:
 
 - **1 day:** no measurable relationship. The hit rate is about one point above the always-up baseline, which is within noise.
-- **5 day:** a weak *negative* correlation. More positive headlines went with slightly lower returns over the next five days, and the hit rate is *below* the always-up baseline. The t-stat looks notable but is overstated: 5-day windows on consecutive days overlap, stocks co-move, and this is one of 2 horizons × 47 tickers tested. Treat it as noise until it holds up on later, out-of-sample data.
+- **5 day:** a weak *negative* correlation. More positive headlines went with slightly lower returns over the next five days, and the hit rate is *below* the always-up baseline. The t-stat looks notable but is overstated: 5-day windows on consecutive days overlap, stocks co-move, and this is one of 2 horizons × 47 tickers tested. It has not been tested on later, out-of-sample data, so treat it as noise.
 - **Sample:** the sample is small and not a random draw. It contains only the headlines Yahoo still served on one day, spread unevenly over a year (1 to 10 per ticker).
 
 The collector workflow refreshes these numbers in [`results/backtest_summary.csv`](results/backtest_summary.csv), including per-ticker rows, and the Backtest page computes them live. The table above records the first run and will not update itself.
@@ -406,8 +406,14 @@ No secrets or API keys are needed.
 
 ## Data and licences
 
+Copyright (c) 2026 Rishabh Gupta. All rights reserved. The code is published for reading and review; no licence to use, copy, modify or distribute it is granted. The third-party data and models below keep their own terms.
+
 - News and prices: Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance), subject to Yahoo's terms. Not for redistribution or commercial use.
+- Earnings dates, reported and estimated EPS and the surprise percentage (`finpulse/earnings.py`): Yahoo Finance via yfinance (`Ticker.get_earnings_dates`), same Yahoo terms. They have not been checked against exchange filings.
+- Nifty 50 index level (`^NSEI`, used for abnormal returns in the event study and replication): Yahoo Finance via yfinance (`finpulse/prices.py`), same Yahoo terms. Yahoo is not NSE; index values come from Yahoo's feed.
 - [Financial PhraseBank](https://huggingface.co/datasets/takala/financial_phrasebank) (Malo et al., 2014): CC BY-NC-SA 3.0. It is downloaded at runtime and not stored in this repo.
-- [ProsusAI/finbert](https://huggingface.co/ProsusAI/finbert) (Araci, 2019).
 - Indian headlines for the model comparison and the H3 replication: [The GDELT Project](https://www.gdeltproject.org/) (GDELT 2.0 Global Knowledge Graph), free to use with citation. Headline text is not stored in this repo.
-- [facebook/bart-large-mnli](https://huggingface.co/facebook/bart-large-mnli), the zero-shot model, used through the Hugging Face transformers zero-shot pipeline.
+- Models, with the licence shown on each Hugging Face model card (checked 2026-12-14):
+  - [ProsusAI/finbert](https://huggingface.co/ProsusAI/finbert) (Araci, 2019): CC BY-NC-SA 4.0 (non-commercial, share-alike).
+  - [facebook/bart-large-mnli](https://huggingface.co/facebook/bart-large-mnli), the zero-shot model, used through the Hugging Face transformers zero-shot pipeline: MIT.
+  - VADER (the `vaderSentiment` package, a lexicon rather than a trained model, used only in the comparison): MIT licence, per its PyPI listing.
